@@ -1,0 +1,45 @@
+name: Build SmartMouse ESP32-S3
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Arduino CLI
+        uses: arduino/setup-arduino-cli@v1
+
+      - name: Install ESP32 core and libraries
+        run: |
+          arduino-cli config init
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32
+          arduino-cli lib install "WebSockets" "Adafruit NeoPixel"
+
+      - name: Generate secrets.h from GitHub Secret
+        env:
+          SMARTMOUSE_SECRET: ${{ secrets.SMARTMOUSE_SECRET }}
+        run: |
+          SKETCH_DIR="Arduino IDE/SmartMouse"
+          cat <<EOF > "${SKETCH_DIR}/secrets.h"
+          #pragma once
+          #define SMARTMOUSE_SECRET "${SMARTMOUSE_SECRET}"
+          EOF
+
+      - name: Compile ESP32-S3 firmware
+        run: |
+          arduino-cli compile \
+            --fqbn esp32:esp32:esp32s3:USBMode=default \
+            --output-dir build_out \
+            "Arduino IDE/SmartMouse"
+
+      - name: Upload firmware artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: smartmouse-esp32s3-bin
+          path: build_out/*.bin
